@@ -35,10 +35,19 @@ pub(crate) struct Markdown {
 /// strikethrough, task lists and math. So is raw HTML, apart from a
 /// comment, which is left out, and `<br>`, which is a hard break.
 pub(crate) fn read(source: &str) -> Markdown {
-    let options = Options::ENABLE_TABLES
-        | Options::ENABLE_FOOTNOTES
-        | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS
-        | Options::ENABLE_GFM;
+    let mut options = Options::ENABLE_TABLES | Options::ENABLE_FOOTNOTES | Options::ENABLE_GFM;
+    // pulldown-cmark's metadata-block feature does not itself restrict a
+    // `---`-delimited block to the top of the file: with the option always
+    // on, a `---`/`***`/`___` block anywhere in the document -- including
+    // one that is really a thematic break or a setext heading underline, as
+    // CommonMark reads it everywhere else -- is swallowed as front matter
+    // and its lines are dropped. Only ever enabling the option when the
+    // source actually opens with a `---` line keeps the "at the top of the
+    // file" contract this module's own doc comment already states, without
+    // needing to reconstruct any swallowed content for the other case.
+    if starts_with_front_matter_delimiter(source) {
+        options |= Options::ENABLE_YAML_STYLE_METADATA_BLOCKS;
+    }
     let mut starts = vec![0];
     starts.extend(source.match_indices('\n').map(|(at, _)| at + 1));
     let mut reader = Reader {
@@ -57,6 +66,18 @@ pub(crate) fn read(source: &str) -> Markdown {
         blocks,
         notes: reader.notes,
     }
+}
+
+/// Whether `source`'s first line is exactly `---`, the only place a
+/// metadata block is front matter (see [`Markdown::front`]'s own doc
+/// comment). A line that merely starts with `---` -- `----`, `--- foo` --
+/// is left alone; pulldown-cmark's own stricter delimiter check still
+/// applies on top of this once the option is enabled.
+fn starts_with_front_matter_delimiter(source: &str) -> bool {
+    source
+        .lines()
+        .next()
+        .is_some_and(|first| first.trim_end() == "---")
 }
 
 struct Reader<'a> {

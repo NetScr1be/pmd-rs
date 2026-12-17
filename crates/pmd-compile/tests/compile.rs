@@ -546,3 +546,17 @@ fn any_markdown_is_compiled_or_refused_for_a_reason() {
     }
     assert!(compiled > 1200, "{compiled} compiled, {refused} refused");
 }
+
+#[test]
+fn a_line_of_three_dashes_is_front_matter_only_at_the_top_of_the_file() {
+    // Anywhere else, `---`, `***` and `___` are the thematic break CommonMark
+    // already reads them as; this file has one of each, followed by a code
+    // fence holding the same three lines literally. Before the fix, the
+    // metadata-block reader swallowed the first such block wherever it was
+    // in the file, dropping its lines and knocking every fence after it out
+    // of step.
+    let markdown = "# Title\n\nSome text.\n\n---\n***\n___\n```\n---\n***\n___\n```\n\nAfter the code block.\n";
+    let expected = "# Title\n\nSome text.\n\n---\n\n---\n\n---\n\n```\n---\n***\n___\n```\n\nAfter the code block.";
+    assert_eq!(body(markdown), expected);
+    assert_eq!(notes(markdown), [] as [&str; 0]);
+}
